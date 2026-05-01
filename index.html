@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>baolisweet · AI角色聊天</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    :root {
+      --bg: #09090f;
+      --glass: rgba(16,16,26,0.75);
+      --glass-border: rgba(255,255,255,0.06);
+      --text: #f0f0f5;
+      --text-secondary: #a0a0b5;
+      --accent: #9b87f5;
+      --bubble-user: rgba(139,120,255,0.3);
+      --bubble-ai: rgba(28,28,42,0.85);
+      --font: 'PingFang SC','Microsoft YaHei',sans-serif;
+    }
+    body {
+      background: var(--bg); font-family: var(--font); color: var(--text);
+      height: 100vh; height: 100dvh; overflow: hidden; display: flex;
+      align-items: center; justify-content: center; user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .app-container {
+      width:100%; max-width:500px; height:100%; background:var(--bg);
+      display:flex; flex-direction:column; position:relative; overflow:hidden;
+      transition:background-image 0.3s;
+    }
+    .glass { background:var(--glass); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); border:1px solid var(--glass-border); }
+    .header { display:flex; align-items:center; padding:10px 16px; background:rgba(12,12,20,0.8); backdrop-filter:blur(20px); border-bottom:1px solid rgba(255,255,255,0.05); flex-shrink:0; z-index:10; }
+    .header-title { font-weight:600; font-size:18px; }
+    .tab-bar { display:flex; background:rgba(12,12,20,0.85); backdrop-filter:blur(25px); border-top:1px solid rgba(255,255,255,0.05); flex-shrink:0; z-index:10; }
+    .tab-item { flex:1; display:flex; flex-direction:column; align-items:center; padding:6px 0 8px; color:var(--text-secondary); font-size:10px; cursor:pointer; transition:0.2s; gap:2px; }
+    .tab-item.active { color:var(--accent); }
+    .tab-item span:first-child { font-size:22px; }
+    .view { flex:1; overflow-y:auto; display:none; flex-direction:column; }
+    .view.active { display:flex; }
+    .list-item { display:flex; align-items:center; padding:12px 16px; gap:12px; border-bottom:1px solid rgba(255,255,255,0.03); cursor:pointer; position:relative; }
+    .list-item:active { background:rgba(255,255,255,0.03); }
+    .avatar { width:44px; height:44px; border-radius:50%; object-fit:cover; background:#2a2a3a; flex-shrink:0; }
+    .item-info { flex:1; min-width:0; }
+    .item-title { font-weight:600; font-size:16px; }
+    .item-sub { color:var(--text-secondary); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .item-time { font-size:11px; color:var(--text-secondary); }
+    .btn { background:var(--accent); border:none; color:white; padding:6px 14px; border-radius:18px; font-weight:600; cursor:pointer; font-size:13px; transition:0.2s; }
+    .btn:active { transform:scale(0.96); }
+    .btn-outline { background:transparent; border:1px solid rgba(255,255,255,0.2); color:#ccc; padding:6px 14px; border-radius:18px; font-size:13px; cursor:pointer; }
+    .icon-btn { background:none; border:none; color:var(--text); font-size:20px; cursor:pointer; padding:4px 8px; }
+    .chat-area { flex:1; overflow-y:auto; padding:16px 12px; display:flex; flex-direction:column; gap:12px; }
+    .msg-row { display:flex; gap:8px; max-width:85%; animation:fadeIn 0.25s; }
+    .msg-row.user { align-self:flex-end; flex-direction:row-reverse; }
+    .msg-row.ai { align-self:flex-start; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } }
+    .msg-avatar { width:36px; height:36px; border-radius:50%; object-fit:cover; background:#333; flex-shrink:0; }
+    .msg-bubble { padding:10px 16px; border-radius:18px; font-size:15px; line-height:1.5; word-break:break-word; background:var(--bubble-ai); border-bottom-left-radius:6px; }
+    .msg-row.user .msg-bubble { background:var(--bubble-user); border-bottom-right-radius:6px; border-bottom-left-radius:18px; }
+    .msg-time { font-size:10px; color:var(--text-secondary); margin-top:4px; padding:0 6px; }
+    .input-row { display:flex; padding:10px 12px; background:rgba(12,12,20,0.8); backdrop-filter:blur(20px); border-top:1px solid rgba(255,255,255,0.05); gap:8px; align-items:flex-end; }
+    .chat-input { flex:1; background:rgba(30,30,40,0.7); border:1.5px solid transparent; border-radius:24px; padding:10px 16px; color:white; font-size:15px; outline:none; resize:none; max-height:100px; font-family:inherit; }
+    .chat-input:focus { border-color:var(--accent); }
+    .send-btn { width:42px; height:42px; border-radius:50%; background:var(--accent); border:none; color:white; font-size:18px; cursor:pointer; }
+    .send-btn:disabled { opacity:0.4; pointer-events:none; }
+    .emoji-btn { width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,0.1); border:none; color:white; font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+    .emoji-panel { position:absolute; bottom:100%; left:0; right:0; background:#1e1e2e; border-radius:16px; margin-bottom:8px; padding:10px; display:none; z-index:60; max-height:260px; overflow-y:auto; }
+    .emoji-panel.show { display:block; }
+    .emoji-tab { padding:4px 12px; border-radius:12px; background:rgba(255,255,255,0.1); border:none; color:white; cursor:pointer; font-size:14px; }
+    .emoji-tab.active { background:var(--accent); }
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.7); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; z-index:100; opacity:0; pointer-events:none; transition:0.3s; }
+    .modal-overlay.open { opacity:1; pointer-events:auto; }
+    .modal-content { width:90%; max-width:420px; max-height:80vh; background:#1e1e2e; border-radius:24px; padding:20px; overflow-y:auto; color:white; }
+    .modal-content input, .modal-content textarea, .modal-content select { width:100%; background:#2a2a3a; border:1px solid #3a3a4a; border-radius:12px; padding:10px; color:white; margin-bottom:10px; font-family:inherit; }
+    .entry-item { background:#252535; border-radius:12px; padding:10px; margin-bottom:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#333; color:white; padding:10px 24px; border-radius:30px; z-index:200; opacity:0; transition:0.3s; pointer-events:none; }
+    .toast.show { opacity:1; }
+    .avatar-frame { position:relative; display:inline-block; }
+    .avatar-frame img.frame-img { position:absolute; top:-10%; left:-10%; width:120%; height:120%; pointer-events:none; object-fit:contain; }
+    ::-webkit-scrollbar { width:0; }
+    input[type=range] { -webkit-appearance:none; width:100%; background:transparent; }
+    input[type=range]::-webkit-slider-runnable-track { height:6px; background:#3a3a4a; border-radius:3px; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; background:var(--accent); border-radius:50%; margin-top:-7px; }
+    .clear-chat-btn {
+      background: rgba(255,80,80,0.8); border: none; color: white;
+      border-radius: 12px; padding: 4px 8px; font-size: 12px; margin-left: 8px;
+      cursor: pointer; position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      display: none;
+    }
+    .list-item:hover .clear-chat-btn, .list-item:active .clear-chat-btn { display: block; }
+  </style>
+</head>
+<body>
+<div class="app-container" id="appContainer">
+  <div class="header" id="mainHeader"><span class="header-title" id="headerTitle">baolisweet</span></div>
+  <div class="view active" id="viewChats"><div id="chatListContainer" style="flex:1; overflow-y:auto;"></div></div>
+  <div class="view" id="viewContacts">
+    <div style="padding:10px 16px; display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn" id="btnAddRole">+ 新建</button>
+      <button class="btn-outline" id="btnImportRole">导入</button>
+    </div>
+    <div id="contactListContainer" style="flex:1; overflow-y:auto;"></div>
+  </div>
+  <div class="view" id="viewMe">
+    <div style="padding:16px;">
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:20px;">
+        <img id="meAvatar" class="avatar" style="width:56px;height:56px;cursor:pointer;" title="点击换头像">
+        <input id="meNameInput" placeholder="你的昵称" style="background:transparent; border:none; color:white; font-size:18px; width:140px; outline:none;">
+      </div>
+      <div class="glass" style="padding:12px; border-radius:16px; margin-bottom:12px;">
+        <div style="font-weight:600;">🎭 面具</div><div id="personaList"></div>
+        <button class="btn" id="addPersonaBtn">+ 新建面具</button>
+      </div>
+      <div class="glass" style="padding:12px; border-radius:16px; margin-bottom:12px;">
+        <div style="font-weight:600;">🎨 CSS</div>
+        <textarea id="customCssInput" rows="4" placeholder="输入CSS代码..." style="width:100%; background:#1a1a2a; border:1px solid #333; color:white; border-radius:12px; padding:10px; margin:8px 0;"></textarea>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" id="applyCssBtn">应用</button>
+          <button class="btn-outline" id="importCssBtn">导入CSS</button>
+        </div>
+      </div>
+      <div class="glass" style="padding:12px; border-radius:16px;">
+        <div style="font-weight:600;">🖼️ 主页壁纸</div>
+        <input id="mainWallpaperInput" placeholder="URL或本地" style="width:100%; background:#1a1a2a; border:1px solid #333; color:white; border-radius:12px; padding:10px; margin:8px 0;">
+        <button class="btn-outline" id="pickMainWallpaperBtn">从相册选择</button>
+      </div>
+    </div>
+  </div>
+  <div class="view" id="viewSettings">
+    <div style="padding:16px;">
+      <div class="glass" style="padding:12px; border-radius:16px; margin-bottom:16px;">
+        <div style="font-weight:600;">🔑 API 管理</div><div id="apiGroupList"></div>
+        <button class="btn" id="addApiGroupBtn">+ 添加API</button>
+      </div>
+      <div class="glass" style="padding:12px; border-radius:16px; margin-bottom:16px;">
+        <div style="font-weight:600;">🎚️ 创造力深度</div>
+        <div style="display:flex; align-items:center; gap:12px;"><span>0</span><input type="range" id="creativitySlider" min="0" max="10" value="5" style="flex:1;"><span>10</span><span id="creativityValue">5</span></div>
+      </div>
+      <div class="glass" style="padding:12px; border-radius:16px; margin-bottom:16px;">
+        <div style="font-weight:600;">💬 回复条数</div>
+        <div style="display:flex; gap:12px;"><label>最少</label><input type="number" id="minReplies" min="1" max="10" value="1" style="width:60px; background:#2a2a3a; border:1px solid #3a3a4a; color:white; border-radius:8px; padding:6px;"><label>最多</label><input type="number" id="maxReplies" min="1" max="10" value="3" style="width:60px; background:#2a2a3a; border:1px solid #3a3a4a; color:white; border-radius:8px; padding:6px;"></div>
+      </div>
+      <button id="resetAllBtn" class="btn-outline" style="background:#ff5c72; border:none; color:white; width:100%;">⚠️ 重置所有数据</button>
+    </div>
+  </div>
+  <div id="chatView" style="display:none; flex-direction:column; flex:1; height:100%; position:absolute; top:0; left:0; right:0; bottom:0; background:inherit; z-index:50;">
+    <div class="header">
+      <button class="icon-btn" id="chatBackBtn">←</button>
+      <div class="avatar-frame" id="chatAvatarFrame" style="width:36px; height:36px;"><img id="chatTopAvatar" class="avatar" style="width:36px; height:36px;"></div>
+      <span id="chatTopName" style="font-weight:600; flex:1; margin-left:8px;">角色</span>
+      <button class="icon-btn" id="chatInfoBtn">ℹ️</button>
+    </div>
+    <div class="chat-area" id="chatMessagesArea"></div>
+    <div class="input-row">
+      <button class="emoji-btn" id="emojiToggleBtn">😊</button>
+      <textarea class="chat-input" id="chatInput" rows="1" placeholder="输入消息..."></textarea>
+      <button class="send-btn" id="chatSendBtn">➤</button>
+      <div class="emoji-panel" id="emojiPanel">
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+          <button class="emoji-tab active" data-tab="emoji">😀 Emoji</button>
+          <button class="emoji-tab" data-tab="custom">❤️ 自定义</button>
+        </div>
+        <div id="emojiContent"></div>
+      </div>
+    </div>
+  </div>
+  <div class="tab-bar" id="tabBar">
+    <div class="tab-item active" data-tab="chats"><span>💬</span><span>聊天</span></div>
+    <div class="tab-item" data-tab="contacts"><span>👥</span><span>联系人</span></div>
+    <div class="tab-item" data-tab="me"><span>👤</span><span>我</span></div>
+    <div class="tab-item" data-tab="settings"><span>⚙️</span><span>设置</span></div>
+  </div>
+</div>
+<div class="modal-overlay" id="genericModal"><div class="modal-content" id="genericModalContent"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+  (() => {
+    const KEYS = {
+      ROLES:'bs_roles_v4', HIST:'bs_hist_v4', USER:'bs_user_v4',
+      MAIN_WALL:'bs_mainwall_v4', CSS:'bs_css_v4',
+      APIS:'bs_apis_v4', ACT_API:'bs_act_api_v4', EMOJIS:'bs_emojis_v4',
+      SETTINGS:'bs_settings_v4'
+    };
+    let state = {
+      roles:[], chatHistory:{}, activeRoleId:null, currentTab:'chats',
+      user:{ name:'我', avatar:'', personas:[], activePersonaId:null },
+      mainWallpaper:'', customCss:'',
+      apiGroups:[{ id:'default', name:'默认', baseUrl:'https://api.openai.com/v1', apiKey:'', model:'gpt-4o-mini' }],
+      activeApiGroupId:'default', customEmojis:[], creativity:5, minReplies:1, maxReplies:3
+    };
+
+    const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+    const toast = $('#toast'), app = $('#appContainer');
+    function toastMsg(m) { toast.textContent=m; toast.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>toast.classList.remove('show'),2000); }
+    function esc(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+    function load(){
+      try{
+        state.roles=JSON.parse(localStorage[KEYS.ROLES]||'[]');
+        state.chatHistory=JSON.parse(localStorage[KEYS.HIST]||'{}');
+        state.user=JSON.parse(localStorage[KEYS.USER]||'{"name":"我","avatar":"","personas":[],"activePersonaId":null}');
+        state.mainWallpaper=localStorage[KEYS.MAIN_WALL]||'';
+        state.customCss=localStorage[KEYS.CSS]||'';
+        state.apiGroups=JSON.parse(localStorage[KEYS.APIS]||'[{"id":"default","name":"默认","baseUrl":"https://api.openai.com/v1","apiKey":"","model":"gpt-4o-mini"}]');
+        state.activeApiGroupId=localStorage[KEYS.ACT_API]||'default';
+        state.customEmojis=JSON.parse(localStorage[KEYS.EMOJIS]||'[]');
+        const s=JSON.parse(localStorage[KEYS.SETTINGS]||'{}');
+        state.creativity=s.creativity??5; state.minReplies=s.minReplies??1; state.maxReplies=s.maxReplies??3;
+      }catch(e){}
+      if(!state.roles.length) {
+        state.roles=[
+          { id:'r1', name:'AI助手', avatar:'', desc:'乐于助人的通用AI', preset:'用简洁中文回答', worldbook:[], presets:[], blacklist:false, avatarFrame:'', memoryEnabled:false, contextLimit:20, memoryThreshold:30, memoryBank:[], memoryVolume:'' },
+          { id:'r2', name:'小悠', avatar:'', desc:'温柔体贴的虚拟恋人', preset:'语气温柔俏皮，带一点撒娇', worldbook:[], presets:[], blacklist:false, avatarFrame:'', memoryEnabled:false, contextLimit:20, memoryThreshold:30, memoryBank:[], memoryVolume:'' }
+        ];
+        saveRoles();
+      }
+    }
+    function saveRoles(){ localStorage[KEYS.ROLES]=JSON.stringify(state.roles); }
+    function saveHist(){ localStorage[KEYS.HIST]=JSON.stringify(state.chatHistory); }
+    function saveUser(){ localStorage[KEYS.USER]=JSON.stringify(state.user); }
+    function saveMainWall(){ localStorage[KEYS.MAIN_WALL]=state.mainWallpaper; }
+    function saveCss(){ localStorage[KEYS.CSS]=state.customCss; }
+    function saveApis(){ localStorage[KEYS.APIS]=JSON.stringify(state.apiGroups); localStorage[KEYS.ACT_API]=state.activeApiGroupId; }
+    function saveEmojis(){ localStorage[KEYS.EMOJIS]=JSON.stringify(state.customEmojis); }
+    function saveSettings(){ localStorage[KEYS.SETTINGS]=JSON.stringify({creativity:state.creativity,minReplies:state.minReplies,maxReplies:state.maxReplies}); }
+    function activeApi(){ return state.apiGroups.find(g=>g.id===state.activeApiGroupId)||state.apiGroups[0]; }
+
+    function switchTab(tab){
+      state.currentTab=tab; $$('.tab-item').forEach(t=>t.classList.remove('active'));
+      document.querySelector(`.tab-item[data-tab="${tab}"]`).classList.add('active');
+      ['viewChats','viewContacts','viewMe','viewSettings'].forEach(id=>$('#'+id).classList.remove('active'));
+      document.getElementById('view'+tab.charAt(0).toUpperCase()+tab.slice(1)).classList.add('active');
+      $('#headerTitle').textContent={chats:'baolisweet',contacts:'联系人',me:'我',settings:'设置'}[tab];
+      $('#chatView').style.display='none'; $('#tabBar').style.display='flex'; $('#mainHeader').style.display='flex';
+      applyMainWallpaper(); renderCurrentView();
+    }
+    function openChat(rid){
+      const role=state.roles.find(r=>r.id===rid); if(!role) return;
+      if(role.blacklist) return toastMsg('该用户已被拉黑');
+      state.activeRoleId=rid; $('#chatTopName').textContent=role.name;
+      $('#chatTopAvatar').src=role.avatar||'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="36" height="36"%3E%3Ccircle cx="18" cy="18" r="18" fill="%239b87f5"/%3E%3C/svg%3E';
+      applyAvatarFrame(role); renderChatMessages();
+      $('#chatView').style.display='flex'; $('#tabBar').style.display='none'; $('#mainHeader').style.display='none';
+      $('#chatInput').focus();
+    }
+    function closeChat(){ $('#chatView').style.display='none'; $('#tabBar').style.display='flex'; $('#mainHeader').style.display='flex'; state.activeRoleId=null; switchTab('chats'); }
+    function renderCurrentView(){
+      if(state.currentTab==='chats') renderChatList();
+      else if(state.currentTab==='contacts') renderContactList();
+      else if(state.currentTab==='me') renderMeView();
+      else renderSettingsView();
+    }
+
+    function renderChatList(){
+      const c=$('#chatListContainer');
+      const roleIds = Object.keys(state.chatHistory).filter(id => {
+        const role = state.roles.find(r => r.id === id);
+        return role && !role.blacklist && state.chatHistory[id].length > 0;
+      }).sort((a,b) => (state.chatHistory[b].slice(-1)[0]?.time||0) - (state.chatHistory[a].slice(-1)[0]?.time||0));
+      c.innerHTML = roleIds.length ? '' : '<div style="text-align:center;color:#888;margin-top:60px;">暂无聊天记录</div>';
+      roleIds.forEach(rid => {
+        const role = state.roles.find(r => r.id === rid);
+        const msgs = state.chatHistory[rid];
+        const last = msgs[msgs.length-1];
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `
+          <img class="avatar" src="${role.avatar || ''}">
+          <div class="item-info">
+            <div class="item-title">${esc(role.name)}</div>
+            <div class="item-sub">${esc(last.content?.substring(0,30)||'[图片]')}</div>
+          </div>
+          <div class="item-time">${new Date(last.time).toLocaleTimeString('zh',{hour:'2-digit',minute:'2-digit'})}</div>
+          <button class="clear-chat-btn" data-id="${rid}">🗑️</button>
+        `;
+        div.onclick = (e) => {
+          if (e.target.classList.contains('clear-chat-btn')) return;
+          openChat(rid);
+        };
+        c.appendChild(div);
+      });
+      $$('.clear-chat-btn').forEach(btn => {
+        btn.addEventListener('click', function(e){
+          e.stopPropagation();
+          const roleId = this.dataset.id;
+          if(confirm('确定清除与该角色的所有聊天记录吗？')) {
+            delete state.chatHistory[roleId];
+            saveHist();
+            renderChatList();
+            toastMsg('聊天记录已清除');
+          }
+        });
+      });
+    }
+
+    function renderContactList(){
+      const c=$('#contactListContainer'); c.innerHTML='';
+      const normal=state.roles.filter(r=>!r.blacklist), blocked=state.roles.filter(r=>r.blacklist);
+      normal.forEach(r=>{
+        const div=document.createElement('div'); div.className='list-item';
+        div.innerHTML=`<img class="avatar" src="${r.avatar||''}"><div class="item-info"><div class="item-title">${esc(r.name)}</div><div class="item-sub">${esc(r.desc||'')}</div></div><button class="icon-btn edit-btn" data-id="${r.id}">✎</button>`;
+        div.onclick=e=>{ if(!e.target.classList.contains('edit-btn')) openChat(r.id); }; c.appendChild(div);
+      });
+      if(blocked.length){
+        const sep=document.createElement('div'); sep.style.padding='8px 16px'; sep.style.color='var(--text-secondary)'; sep.textContent='🚫 黑名单'; c.appendChild(sep);
+        blocked.forEach(r=>{
+          const div=document.createElement('div'); div.className='list-item';
+          div.innerHTML=`<img class="avatar" src="${r.avatar||''}"><div class="item-info"><div class="item-title">${esc(r.name)}</div></div><button class="icon-btn unblock-btn" data-id="${r.id}">🔓</button>`;
+          div.querySelector('.unblock-btn').onclick=e=>{ e.stopPropagation(); r.blacklist=false; saveRoles(); renderContactList(); toastMsg('已解除拉黑'); };
+          c.appendChild(div);
+        });
+      }
+      $$('.edit-btn').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openRoleEditor(b.dataset.id); });
+    }
+
+    function renderMeView(){
+      $('#meNameInput').value=state.user.name;
+      $('#meAvatar').src=state.user.avatar||'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="56" height="56"%3E%3Ccircle cx="28" cy="28" r="28" fill="%23555"/%3E%3C/svg%3E';
+      $('#customCssInput').value=state.customCss;
+      $('#mainWallpaperInput').value=state.mainWallpaper;
+      renderPersonaList();
+    }
+    function renderPersonaList(){
+      const l=$('#personaList'); l.innerHTML='';
+      (state.user.personas||[]).forEach(p=>{
+        const a=p.id===state.user.activePersonaId;
+        const d=document.createElement('div'); d.className='list-item'; d.style.padding='6px 12px';
+        d.innerHTML=`<img class="avatar" src="${p.avatar||''}" style="width:36px;height:36px;"><div class="item-info"><div class="item-title">${esc(p.name)}${a?' ⭐':''}</div></div>`;
+        d.onclick=()=>{ state.user.activePersonaId=p.id; saveUser(); renderPersonaList(); };
+        const del=document.createElement('button'); del.className='icon-btn'; del.textContent='🗑️'; del.onclick=e=>{ e.stopPropagation(); if(confirm('删除面具?')){ state.user.personas=state.user.personas.filter(x=>x.id!==p.id); saveUser(); renderPersonaList(); } };
+        d.appendChild(del); l.appendChild(d);
+      });
+    }
+    function renderSettingsView(){
+      const l=$('#apiGroupList'); l.innerHTML='';
+      state.apiGroups.forEach(g=>{
+        const a=g.id===state.activeApiGroupId;
+        const d=document.createElement('div'); d.className='list-item';
+        d.innerHTML=`<div class="item-info"><div class="item-title">${esc(g.name)}${a?' ✅':''}</div><div class="item-sub">${esc(g.baseUrl)} · ${esc(g.model)}</div></div>`;
+        d.onclick=()=>{ state.activeApiGroupId=g.id; saveApis(); renderSettingsView(); };
+        const del=document.createElement('button'); del.className='icon-btn'; del.textContent='🗑️'; del.onclick=e=>{ e.stopPropagation(); if(state.apiGroups.length<=1) return toastMsg('至少保留一个'); if(confirm('删除?')){ state.apiGroups=state.apiGroups.filter(x=>x.id!==g.id); saveApis(); renderSettingsView(); } };
+        d.appendChild(del); l.appendChild(d);
+      });
+      $('#creativitySlider').value=state.creativity; $('#creativityValue').textContent=state.creativity;
+      $('#minReplies').value=state.minReplies; $('#maxReplies').value=state.maxReplies;
+    }
+    function applyAvatarFrame(r){ const c=$('#chatAvatarFrame'); c.querySelectorAll('.frame-img').forEach(e=>e.remove()); if(r?.avatarFrame){ const i=document.createElement('img'); i.className='frame-img'; i.src=r.avatarFrame; c.appendChild(i); } }
+    function renderChatMessages(){
+      if(!state.activeRoleId) return;
+      const ms=state.chatHistory[state.activeRoleId]||[], role=state.roles.find(r=>r.id===state.activeRoleId);
+      const a=$('#chatMessagesArea'); a.innerHTML='';
+      ms.forEach(m=>{
+        const row=document.createElement('div'); row.className=`msg-row ${m.role}`;
+        const av=m.role==='user'?(state.user.avatar||''):(role?.avatar||'');
+        const content = m.type==='image' ? `<img src="${m.content}" style="max-width:200px;border-radius:12px;">` : esc(m.content);
+        row.innerHTML=`<img class="msg-avatar" src="${av||'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="36" height="36"%3E%3Ccircle cx="18" cy="18" r="18" fill="%23555"/%3E%3C/svg%3E'}"><div><div class="msg-bubble">${content}</div><div class="msg-time">${new Date(m.time).toLocaleTimeString('zh',{hour:'2-digit',minute:'2-digit'})}</div></div>`;
+        a.appendChild(row);
+      });
+      a.scrollTop=a.scrollHeight;
+    }
+
+    async function sendMessage(txt,typ='text'){
+      if(!txt&&typ!=='image') return;
+      const role=state.roles.find(r=>r.id===state.activeRoleId); if(!role) return;
+      if(role.blacklist) return toastMsg('该用户已被拉黑');
+      const api=activeApi(); if(!api.apiKey) return toastMsg('请配置API Key');
+      const uMsg={ role:'user', content:txt||'', time:Date.now(), type:typ };
+      if(!state.chatHistory[state.activeRoleId]) state.chatHistory[state.activeRoleId]=[];
+      state.chatHistory[state.activeRoleId].push(uMsg); saveHist(); renderChatMessages();
+      if(typ==='image'){ $('#chatInput').value=''; return; }
+      $('#chatInput').value=''; $('#chatSendBtn').disabled=true;
+      let sys='';
+      const persona=state.user.personas?.find(p=>p.id===state.user.activePersonaId);
+      if(persona){ sys+=`[面具:${persona.name}]\n${persona.desc||''}\n`; if(persona.worldbook?.length) sys+='[面具世界书·始终]\n'+persona.worldbook.filter(w=>w.trigger==='always').map(w=>`- ${w.name}:${w.content}`).join('\n')+'\n'; }
+      sys+=`[角色:${role.name}]\n${role.desc||''}\n[输出设定]\n${role.preset||''}\n`;
+      if(role.worldbook?.length) sys+='[角色世界书·始终]\n'+role.worldbook.filter(w=>w.trigger==='always').map(w=>`- ${w.name}:${w.content}`).join('\n')+'\n';
+      if(role.presets?.length) role.presets.filter(p=>p.enabled).forEach(p=>sys+=`[预设:${p.title}]\n${p.content}\n`);
+      if(role.memoryEnabled){ if(role.memoryVolume) sys+=`\n[记忆卷]\n${role.memoryVolume}\n`; if(role.memoryBank.length) sys+='[近期记忆]\n'+role.memoryBank.join('\n')+'\n'; }
+      const injectKw=(wb,msg)=>{ let a=''; (wb||[]).filter(w=>w.trigger==='keyword'&&w.keywords?.length).forEach(w=>{ if(w.keywords.some(k=>msg.includes(k))) a+=`\n[世界书触发:${w.name}]\n${w.content}`; }); return a; };
+      sys+=injectKw(role.worldbook||[],txt); sys+=injectKw(persona?.worldbook||[],txt);
+      const temp=(state.creativity/10)*1.5;
+      const ctxLimit=role.memoryEnabled?role.contextLimit:20;
+      sys+=`\n[回复要求] 生成${state.minReplies}~${state.maxReplies}条回复，每条独立一行。`;
+      const msgs=[{role:'system',content:sys},...state.chatHistory[state.activeRoleId].slice(-ctxLimit).filter(m=>m.type!=='image').map(m=>({role:m.role,content:m.content}))];
+      try{
+        const ctrl=new AbortController(); setTimeout(()=>ctrl.abort(),30000);
+        const resp=await fetch(`${api.baseUrl}/chat/completions`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${api.apiKey}`},body:JSON.stringify({model:api.model,messages:msgs,temperature:temp,max_tokens:400}),signal:ctrl.signal});
+        if(!resp.ok) throw new Error(await resp.text());
+        const data=await resp.json(); const reply=data.choices?.[0]?.message?.content?.trim()||'...';
+        const lines=reply.split('\n').filter(l=>l.trim()).slice(0,state.maxReplies);
+        while(lines.length<state.minReplies) lines.push('...');
+        lines.forEach(l=>state.chatHistory[state.activeRoleId].push({role:'assistant',content:l,time:Date.now(),type:'text'}));
+        saveHist(); renderChatMessages();
+      }catch(e){ toastMsg('请求失败:'+e.message); }
+      finally{ $('#chatSendBtn').disabled=false; $('#chatInput').focus(); }
+    }
+
+    function openRoleEditor(rid=null){
+      const role=rid?state.roles.find(r=>r.id===rid):null;
+      const m=$('#genericModal'),c=$('#genericModalContent');
+      c.innerHTML=`<h3>${role?'编辑角色':'新建角色'}</h3>
+        <input id="eName" placeholder="名称" value="${esc(role?.name||'')}">
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <img id="eAvPrev" class="avatar" style="width:48px;height:48px;" src="${role?.avatar||''}">
+          <input id="eAv" placeholder="头像URL" value="${role?.avatar||''}">
+          <button class="btn-outline" id="pickAvBtn">本地</button>
+        </div>
+        <textarea id="eDesc" rows="3" placeholder="角色设定 (外貌、性格)">${esc(role?.desc||'')}</textarea>
+        <textarea id="ePreset" rows="3" placeholder="输出设定 (文风、格式)">${esc(role?.preset||'')}</textarea>
+        <div>📕世界书</div><div id="wbC"></div><button class="btn-outline" id="addWb">+ 条目</button>
+        <div>📌预设</div><div id="psC"></div><button class="btn-outline" id="addPs">+ 预设</button>
+        <div>🧠记忆 <label><input type="checkbox" id="memSwitch" ${role?.memoryEnabled?'checked':''}> 开启</label></div>
+        <div>上下文条数 <input type="number" id="ctxLimit" value="${role?.contextLimit||20}" min="1"></div>
+        <div>记忆阈值 <input type="number" id="memThres" value="${role?.memoryThreshold||30}" min="10"></div>
+        ${role ? `<div style="margin-top:8px;"><button class="btn-outline" id="toggleBlacklistBtn">${role.blacklist?'移出黑名单':'拉入黑名单'}</button></div>` : ''}
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button class="btn-outline" id="cancelEdit">取消</button>
+          <button class="btn" id="saveEdit">保存</button>
+        </div>`;
+      const rWb=(entries)=>{ const cnt=$('#wbC');cnt.innerHTML='';(entries||[]).forEach((e,i)=>{const d=document.createElement('div');d.className='entry-item';d.innerHTML=`<input placeholder="名称" value="${esc(e.name)}" data-idx="${i}" data-f="name"><textarea rows="1" placeholder="内容" data-idx="${i}" data-f="ct">${esc(e.content)}</textarea><select data-idx="${i}" data-f="tr"><option value="always" ${e.trigger==='always'?'selected':''}>始终</option><option value="keyword" ${e.trigger==='keyword'?'selected':''}>关键词</option></select><input placeholder="关键词" value="${(e.keywords||[]).join(',')}" data-idx="${i}" data-f="kw" style="${e.trigger==='keyword'?'':'display:none'}"><button class="btn-outline" data-act="delWb">🗑️</button>`;cnt.appendChild(d);}); };
+      const rPs=(presets)=>{ const cnt=$('#psC');cnt.innerHTML='';(presets||[]).forEach((p,i)=>{const d=document.createElement('div');d.className='entry-item';d.innerHTML=`<input placeholder="标题" value="${esc(p.title)}" data-idx="${i}" data-f="pt"><textarea rows="1" placeholder="内容" data-idx="${i}" data-f="pc">${esc(p.content)}</textarea><label><input type="checkbox" data-idx="${i}" data-f="pe" ${p.enabled?'checked':''}>开</label><button class="btn-outline" data-act="delPs">🗑️</button>`;cnt.appendChild(d);}); };
+      rWb(role?.worldbook||[]);rPs(role?.presets||[]);m.classList.add('open');
+      $('#addWb').onclick=()=>{ const cur=collectWb();cur.push({name:'',content:'',trigger:'always',keywords:[]});rWb(cur); };
+      $('#addPs').onclick=()=>{ const cur=collectPs();cur.push({title:'',content:'',enabled:true});rPs(cur); };
+      $('#wbC').addEventListener('click',e=>{ if(e.target.dataset.act==='delWb'){ if(confirm('删除?')){ const idx=parseInt(e.target.parentElement.querySelector('[data-f="name"]').dataset.idx); const wb=collectWb();wb.splice(idx,1);rWb(wb); } } });
+      $('#psC').addEventListener('click',e=>{ if(e.target.dataset.act==='delPs'){ if(confirm('删除?')){ const idx=parseInt(e.target.parentElement.querySelector('[data-f="pt"]').dataset.idx); const ps=collectPs();ps.splice(idx,1);rPs(ps); } } });
+      $('#wbC').addEventListener('change',e=>{ if(e.target.dataset.f==='tr'){ const kw=e.target.parentElement.querySelector('[data-f="kw"]');kw.style.display=e.target.value==='keyword'?'':'none'; } });
+      $('#pickAvBtn').onclick=()=>pickImg(b64=>{ $('#eAv').value=b64;$('#eAvPrev').src=b64; });
+      $('#cancelEdit').onclick=()=>m.classList.remove('open');
+      $('#saveEdit').onclick=()=>{
+        const name=$('#eName').value.trim(); if(!name) return toastMsg('名称不能为空');
+        const data={ name,avatar:$('#eAv').value.trim(),desc:$('#eDesc').value.trim(),preset:$('#ePreset').value.trim(),worldbook:collectWb(),presets:collectPs(),memoryEnabled:$('#memSwitch').checked,contextLimit:parseInt($('#ctxLimit').value)||20,memoryThreshold:parseInt($('#memThres').value)||30,memoryBank:role?.memoryBank||[],memoryVolume:role?.memoryVolume||'' };
+        if(rid){ const idx=state.roles.findIndex(r=>r.id===rid);if(idx!==-1) state.roles[idx]={...state.roles[idx],...data}; }
+        else state.roles.push({id:'r_'+Date.now(),...data,blacklist:false,avatarFrame:''});
+        saveRoles();m.classList.remove('open');renderCurrentView();toastMsg('已保存');
+      };
+      if(role) {
+        $('#toggleBlacklistBtn').onclick=()=>{
+          role.blacklist=!role.blacklist;
+          saveRoles();
+          m.classList.remove('open');
+          renderCurrentView();
+          toastMsg(role.blacklist?'已拉黑':'已解除拉黑');
+          if(role.blacklist) closeChat();
+        };
+      }
+    }
+    function collectWb(){ const r=[];$$('#wbC .entry-item').forEach(el=>{ const n=el.querySelector('[data-f="name"]').value.trim(),ct=el.querySelector('[data-f="ct"]').value.trim(),tr=el.querySelector('[data-f="tr"]').value,kw=el.querySelector('[data-f="kw"]')?.value.split(',').map(s=>s.trim()).filter(Boolean)||[];if(n) r.push({name:n,content:ct,trigger:tr,keywords:kw}); }); return r; }
+    function collectPs(){ const r=[];$$('#psC .entry-item').forEach(el=>{ const t=el.querySelector('[data-f="pt"]').value.trim(),ct=el.querySelector('[data-f="pc"]').value.trim(),en=el.querySelector('[data-f="pe"]').checked;if(t) r.push({title:t,content:ct,enabled:en}); }); return r; }
+
+    function openPersonaEditor(pid=null){
+      const persona=pid?state.user.personas.find(p=>p.id===pid):null;
+      const m=$('#genericModal'),c=$('#genericModalContent');
+      c.innerHTML=`<h3>${persona?'编辑面具':'新建面具'}</h3><input id="pName" placeholder="名称" value="${esc(persona?.name||'')}"><div style="display:flex;gap:8px;"><input id="pAv" placeholder="头像URL" value="${persona?.avatar||''}"><button class="btn-outline" id="pickPAvBtn">本地</button></div><textarea id="pDesc" rows="3" placeholder="人物设定">${esc(persona?.desc||'')}</textarea><div>📕世界书</div><div id="pWbC"></div><button class="btn-outline" id="addPWb">+条目</button><div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn-outline" id="cancelP">取消</button><button class="btn" id="saveP">保存</button></div>`;
+      const rWb=(entries)=>{ const cnt=$('#pWbC');cnt.innerHTML='';(entries||[]).forEach((e,i)=>{const d=document.createElement('div');d.className='entry-item';d.innerHTML=`<input placeholder="名称" value="${esc(e.name)}" data-idx="${i}"><textarea rows="1" placeholder="内容" data-idx="${i}">${esc(e.content)}</textarea><select data-idx="${i}"><option value="always" ${e.trigger==='always'?'selected':''}>始终</option><option value="keyword" ${e.trigger==='keyword'?'selected':''}>关键词</option></select><button class="btn-outline" data-act="delPwb">🗑️</button>`;cnt.appendChild(d);}); };
+      rWb(persona?.worldbook||[]);m.classList.add('open');
+      $('#addPWb').onclick=()=>{ const cur=collectPwb();cur.push({name:'',content:'',trigger:'always',keywords:[]});rWb(cur); };
+      $('#pWbC').addEventListener('click',e=>{ if(e.target.dataset.act==='delPwb'){ if(confirm('删除?')){ const idx=parseInt(e.target.parentElement.querySelector('input').dataset.idx);const cur=collectPwb();cur.splice(idx,1);rWb(cur); } } });
+      $('#pickPAvBtn').onclick=()=>pickImg(b64=>$('#pAv').value=b64);
+      $('#cancelP').onclick=()=>m.classList.remove('open');
+      $('#saveP').onclick=()=>{
+        const name=$('#pName').value.trim();if(!name) return toastMsg('名称不能为空');
+        const data={id:pid||'p_'+Date.now(),name,avatar:$('#pAv').value.trim(),desc:$('#pDesc').value.trim(),worldbook:collectPwb()};
+        if(pid){ const idx=state.user.personas.findIndex(p=>p.id===pid);if(idx!==-1) state.user.personas[idx]=data; }
+        else state.user.personas.push(data);
+        saveUser();m.classList.remove('open');renderMeView();toastMsg('面具已保存');
+      };
+    }
+    function collectPwb(){ const r=[];$$('#pWbC .entry-item').forEach(el=>{ const inp=el.querySelectorAll('input');const n=inp[0].value.trim();const ct=el.querySelector('textarea').value.trim();const tr=el.querySelector('select').value;if(n) r.push({name:n,content:ct,trigger:tr,keywords:[]}); }); return r; }
+
+    function openChatInfo(){
+      const role=state.roles.find(r=>r.id===state.activeRoleId);if(!role) return;
+      const m=$('#genericModal'),c=$('#genericModalContent');
+      c.innerHTML=`<h3>${esc(role.name)}</h3><div style="text-align:center;margin:12px 0;"><div class="avatar-frame" style="display:inline-block;width:80px;height:80px;"><img src="${role.avatar||''}" style="width:80px;height:80px;border-radius:50%;">${role.avatarFrame?`<img class="frame-img" src="${role.avatarFrame}">`:''}</div></div><button class="btn" id="setFrameBtn">更换头像框</button><button class="btn-outline" id="remFrameBtn">移除</button><div style="margin-top:8px;"><button class="btn-outline" id="toggleBlBtn">${role.blacklist?'解除拉黑':'拉黑'}</button><button class="btn-outline" id="delRoleBtn" style="color:#ff5c72;">删除角色</button></div><button class="btn-outline" id="closeInfoBtn" style="width:100%;margin-top:8px;">关闭</button>`;
+      m.classList.add('open');
+      $('#setFrameBtn').onclick=()=>pickImg(b64=>{ role.avatarFrame=b64;saveRoles();applyAvatarFrame(role);m.classList.remove('open'); });
+      $('#remFrameBtn').onclick=()=>{ if(confirm('移除?')){ role.avatarFrame='';saveRoles();applyAvatarFrame(role);m.classList.remove('open'); } };
+      $('#toggleBlBtn').onclick=()=>{ role.blacklist=!role.blacklist;saveRoles();m.classList.remove('open');closeChat();toastMsg(role.blacklist?'已拉黑':'已解除');switchTab('chats'); };
+      $('#delRoleBtn').onclick=()=>{ if(confirm('永久删除?')){ state.roles=state.roles.filter(r=>r.id!==role.id);delete state.chatHistory[role.id];saveRoles();saveHist();m.classList.remove('open');closeChat(); } };
+      $('#closeInfoBtn').onclick=()=>m.classList.remove('open');
+    }
+
+    function pickImg(cb){ const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=e=>{ const f=e.target.files[0];if(!f) return;const r=new FileReader();r.onload=ev=>cb(ev.target.result);r.readAsDataURL(f); };i.click(); }
+    function applyMainWallpaper(){ app.style.backgroundImage=state.mainWallpaper?`url(${state.mainWallpaper})`:''; }
+    function applyCss(){ let el=document.getElementById('cs');if(!el){ el=document.createElement('style');el.id='cs';document.head.appendChild(el); }el.textContent=state.customCss; }
+
+    const baseEmojis=['😀','😂','😍','🥰','😘','😜','🤔','😴','😢','😡','👍','👎','🎉','❤️','🔥','⭐','🌸','🍀','🐶','🐱'];
+    function renderEmojiPanel(tab='emoji'){
+      const c=$('#emojiContent');
+      if(tab==='emoji'){ c.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:6px;">'+baseEmojis.map(e=>`<span style="font-size:24px;cursor:pointer;">${e}</span>`).join('')+'</div>'; c.querySelectorAll('span').forEach(el=>el.onclick=()=>{ $('#chatInput').value+=el.textContent; }); }
+      else{ c.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;">'+state.customEmojis.map((e,i)=>`<img src="${e.url}" style="width:60px;height:60px;border-radius:12px;object-fit:cover;cursor:pointer;" data-idx="${i}">`).join('')+'</div><div style="margin-top:8px;display:flex;gap:8px;"><input id="customEmojiUrl" placeholder="URL"><button class="btn-outline" id="addEmojiUrl">添加URL</button><button class="btn-outline" id="addEmojiLocal">本地</button></div>';
+        c.querySelectorAll('img').forEach(img=>img.onclick=()=>sendMessage(img.src,'image'));
+        $('#addEmojiUrl').onclick=()=>{ const u=$('#customEmojiUrl').value.trim();if(u){ state.customEmojis.push({url:u});saveEmojis();renderEmojiPanel('custom'); } };
+        $('#addEmojiLocal').onclick=()=>pickImg(b64=>{ state.customEmojis.push({url:b64});saveEmojis();renderEmojiPanel('custom'); });
+      }
+    }
+
+    // 事件绑定
+    $('#tabBar').addEventListener('click',e=>{ const t=e.target.closest('.tab-item');if(t) switchTab(t.dataset.tab); });
+    $('#chatBackBtn').onclick=closeChat;
+    $('#chatSendBtn').onclick=()=>sendMessage($('#chatInput').value.trim());
+    $('#chatInput').onkeydown=e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault();sendMessage($('#chatInput').value.trim()); } };
+    $('#chatInfoBtn').onclick=openChatInfo;
+    $('#emojiToggleBtn').onclick=()=>{ const p=$('#emojiPanel');p.classList.toggle('show');if(p.classList.contains('show')) renderEmojiPanel('emoji'); };
+    $('#emojiPanel').addEventListener('click',e=>{
+      if(e.target.classList.contains('emoji-tab')){ document.querySelectorAll('.emoji-tab').forEach(t=>t.classList.remove('active'));e.target.classList.add('active');renderEmojiPanel(e.target.dataset.tab); }
+    });
+    $('#btnAddRole').onclick=()=>openRoleEditor();
+    $('#btnImportRole').onclick=()=>{ const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=e=>{ const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{ try{ const d=JSON.parse(ev.target.result);d.id='r_'+Date.now();state.roles.push(d);saveRoles();renderContactList(); }catch{toastMsg('格式错误');} };r.readAsText(f); };i.click(); };
+    $('#addPersonaBtn').onclick=()=>openPersonaEditor();
+    $('#applyCssBtn').onclick=()=>{ state.customCss=$('#customCssInput').value;saveCss();applyCss();toastMsg('已应用'); };
+    $('#importCssBtn').onclick=()=>{ const i=document.createElement('input');i.type='file';i.accept='.css';i.onchange=e=>{ const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{ $('#customCssInput').value=ev.target.result;state.customCss=ev.target.result;saveCss();applyCss(); };r.readAsText(f); };i.click(); };
+    $('#pickMainWallpaperBtn').onclick=()=>pickImg(b64=>{ state.mainWallpaper=b64;saveMainWall();$('#mainWallpaperInput').value=b64;applyMainWallpaper(); });
+    $('#mainWallpaperInput').oninput=()=>{ state.mainWallpaper=$('#mainWallpaperInput').value.trim();saveMainWall();applyMainWallpaper(); };
+    $('#addApiGroupBtn').onclick=()=>{
+      const m=$('#genericModal'),c=$('#genericModalContent');
+      c.innerHTML=`<h3>添加API</h3><input id="nName" placeholder="名称"><input id="nUrl" placeholder="Base URL"><input id="nKey" placeholder="Key" type="password"><div style="display:flex;gap:8px;"><button class="btn-outline" id="refreshModelsBtn">刷新模型</button><select id="nModel" style="flex:1;"></select></div><input id="nModelCustom" placeholder="或手动输入模型名"><div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn-outline" id="cancelApi">取消</button><button class="btn" id="saveApi">保存</button></div>`;
+      m.classList.add('open');
+      $('#refreshModelsBtn').onclick=async()=>{ const base=$('#nUrl').value.trim(),key=$('#nKey').value;if(!base||!key)return toastMsg('请填写地址和Key');try{ const resp=await fetch(`${base}/models`,{headers:{'Authorization':`Bearer ${key}`}});if(!resp.ok)throw new Error();const data=await resp.json();const models=(data.data||[]).map(m=>m.id).sort();const sel=$('#nModel');sel.innerHTML='';models.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o);}); }catch{toastMsg('获取失败');} };
+      $('#saveApi').onclick=()=>{ const name=$('#nName').value.trim(),base=$('#nUrl').value.trim(),key=$('#nKey').value,model=$('#nModelCustom').value.trim()||$('#nModel').value;if(!name||!base)return toastMsg('名称和地址必填');state.apiGroups.push({id:'api_'+Date.now(),name,baseUrl:base,apiKey:key,model:model||'gpt-4o-mini'});saveApis();m.classList.remove('open');renderSettingsView(); };
+      $('#cancelApi').onclick=()=>m.classList.remove('open');
+    };
+    $('#creativitySlider').oninput=()=>{ state.creativity=parseInt($('#creativitySlider').value);$('#creativityValue').textContent=state.creativity;saveSettings(); };
+    $('#minReplies').onchange=()=>{ state.minReplies=Math.max(1,parseInt($('#minReplies').value)||1);saveSettings(); };
+    $('#maxReplies').onchange=()=>{ state.maxReplies=Math.max(1,parseInt($('#maxReplies').value)||1);saveSettings(); };
+    $('#resetAllBtn').onclick=()=>{ if(confirm('⚠️清除所有数据？')){ localStorage.clear();location.reload(); } };
+    $('#meAvatar').onclick=()=>pickImg(b64=>{ state.user.avatar=b64;saveUser();$('#meAvatar').src=b64; });
+    $('#meNameInput').oninput=()=>{ state.user.name=$('#meNameInput').value.trim()||'我';saveUser(); };
+
+    load(); applyCss(); applyMainWallpaper(); switchTab('chats');
+    window.addEventListener('beforeunload',()=>saveHist());
+  })();
+</script>
+</body>
+</html>
